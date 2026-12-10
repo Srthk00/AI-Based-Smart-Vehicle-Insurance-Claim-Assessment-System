@@ -1,4 +1,4 @@
-path: C:\Major project\training\data\damage
+path: C:\FOLDER\Programming\Project\Major Project\AI-Based-Smart-Vehicle-Insurance-Claim-Assessment-System\training\data\damage
 train: images/train
 val: images/val
 test: images/val
