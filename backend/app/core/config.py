@@ -48,7 +48,10 @@ class Settings(BaseSettings):
 
     # CORS: comma-separated list of allowed frontend origins in production,
     # e.g. "https://your-app.vercel.app". Defaults to "*" for local dev.
-    CORS_ALLOWED_ORIGINS: str = os.getenv("CORS_ALLOWED_ORIGINS", "*")
+    CORS_ALLOWED_ORIGINS: str = os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
 
     model_config = SettingsConfigDict(
         env_file=(str(BASE_DIR / ".env"), ".env"),

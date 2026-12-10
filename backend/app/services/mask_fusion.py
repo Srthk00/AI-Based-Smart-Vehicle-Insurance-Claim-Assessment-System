@@ -68,6 +68,7 @@ def fuse_masks(
         best_part = None
         best_intersection = 0
         best_area_ratio = 0.0
+        best_iou = 0.0
 
         # 3. Find best-overlapping part
         for part in parts:
@@ -81,6 +82,8 @@ def fuse_masks(
                 best_intersection = intersection
                 best_part = part
                 best_area_ratio = float(intersection / part_area)
+                union = int(np.sum(dmg_mask | part_mask))
+                best_iou = float(intersection / union) if union > 0 else 0.0
 
         # 4. Check attribution threshold against damage area
         overlap_on_damage = (best_intersection / dmg_area) if dmg_area > 0 else 0.0
@@ -104,15 +107,20 @@ def fuse_masks(
             sev_band = grade_severity(best_area_ratio, dmg_type)
             part_name = best_part["part_name"]
             part_conf = float(best_part.get("confidence", 0.90))
-            is_structural = best_part.get("is_structural", False)
+            is_structural = bool(best_part.get("is_structural", False))
+            criticality = float(best_part.get("criticality", 1.5 if is_structural else 1.0))
+            is_borderline = bool(dmg.get("is_borderline", False) or best_part.get("is_borderline", False))
 
             line_items.append({
                 "part_name": part_name,
                 "damage_type": dmg_type,
                 "severity_band": sev_band,
                 "area_ratio": round(best_area_ratio, 4),
+                "iou": round(best_iou, 4),
+                "criticality": round(criticality, 2),
                 "part_confidence": part_conf,
                 "damage_confidence": dmg_conf,
+                "is_borderline": is_borderline,
                 "is_structural_part": is_structural,
                 "unattributed": False,
                 "rate_row_found": True,

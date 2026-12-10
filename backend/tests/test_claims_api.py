@@ -157,6 +157,11 @@ def test_surveyor_override_and_decision_lifecycle():
     resp = client.post("/api/v1/claims/submit", json=payload)
     claim_id = resp.json()["claim_id"]
 
+    # Surveyor login for JWT
+    login_resp = client.post("/api/v1/auth/login", json={"username": "surveyor1", "password": "surveyor123"})
+    assert login_resp.status_code == 200
+    auth_headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
+
     # Surveyor override
     override_payload = {
         "surveyor_id": "surveyor1",
@@ -164,7 +169,7 @@ def test_surveyor_override_and_decision_lifecycle():
         "updated_subtotal": 2200.00,
         "decision": "SURVEYOR_REVIEWED"
     }
-    over_resp = client.post(f"/api/v1/claims/{claim_id}/override", json=override_payload)
+    over_resp = client.post(f"/api/v1/claims/{claim_id}/override", json=override_payload, headers=auth_headers)
     assert over_resp.status_code == 200
 
     # Verify override recorded in DB
@@ -180,7 +185,7 @@ def test_surveyor_override_and_decision_lifecycle():
         "surveyor_id": "surveyor1",
         "action": "APPROVED",
         "remarks": "Claim verified and formally approved for settlement."
-    })
+    }, headers=auth_headers)
     assert dec_resp.status_code == 200
     assert dec_resp.json()["final_status"] == "APPROVED"
 

@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, UploadFi
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from backend.app.db.database import get_db
-from backend.app.db.models import Claim, ClaimPhoto, ClaimLineItem, ClaimOverride, Policy
+from backend.app.db.models import Claim, ClaimPhoto, ClaimLineItem, ClaimOverride, Policy, User
+from backend.app.api.auth import get_current_user
 from backend.app.schemas.claim import (
     ClaimSubmissionRequest, ClaimResponse, OverrideRequest, FinalDecisionRequest
 )
@@ -323,11 +324,20 @@ def get_claim_detail(claim_id: str, db: Session = Depends(get_db)):
         ]
     )
 
+def require_surveyor(user: Optional[User] = Depends(get_current_user)) -> User:
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if user.role not in ("surveyor", "admin"):
+        raise HTTPException(status_code=403, detail="Surveyor or admin role required")
+    return user
+
+
 @router.post("/{claim_id}/override")
 def record_surveyor_override(
     claim_id: str,
     request: OverrideRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_surveyor),
 ):
     """
     Surveyor overrides AI assessment: adjusts line items or financial totals,
@@ -417,7 +427,8 @@ def record_surveyor_override(
 def finalize_claim_decision(
     claim_id: str,
     request: FinalDecisionRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_surveyor),
 ):
     """
     Surveyor records final approval or rejection.

@@ -7,7 +7,7 @@ from backend.app.core.config import settings
 from backend.app.db.database import init_db, engine
 from backend.app.db.seed import seed_database
 from backend.app.api.router import api_router
-from backend.app.admin import ALL_ADMIN_VIEWS
+from backend.app.admin import ALL_ADMIN_VIEWS, AdminAuth
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -47,9 +47,13 @@ app.add_middleware(
 # Include API v1 Router
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
-# Admin dashboard (browse/search/edit all tables) — mounted at /admin
-# See backend/app/admin.py for the auth-before-public-deploy note.
-admin = Admin(app, engine, title=f"{settings.PROJECT_NAME} — Admin")
+# Admin dashboard (browse/search/edit all tables) — mounted at /admin with session auth
+admin = Admin(
+    app,
+    engine,
+    title=f"{settings.PROJECT_NAME} — Admin",
+    authentication_backend=AdminAuth(secret_key=settings.SECRET_KEY),
+)
 for view in ALL_ADMIN_VIEWS:
     admin.add_view(view)
 

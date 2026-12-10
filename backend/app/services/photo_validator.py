@@ -209,4 +209,44 @@ class PhotoValidator:
             "fraud_flags": fraud_flags
         }
 
+    def check_intra_claim_consistency(self, exif_results: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Checks consistency of EXIF timestamps and GPS across multiple photos of the same claim."""
+        flags: List[str] = []
+        reason_codes: List[str] = []
+
+        timestamps: List[datetime] = []
+        gps_points: List[Tuple[float, float]] = []
+        for ex in exif_results:
+            ts = ex.get("capture_time")
+            if isinstance(ts, str):
+                try:
+                    timestamps.append(datetime.fromisoformat(ts.replace("Z", "+00:00")))
+                except ValueError:
+                    pass
+            elif isinstance(ts, datetime):
+                timestamps.append(ts)
+
+            lat, lng = ex.get("gps_lat"), ex.get("gps_lng")
+            if lat is not None and lng is not None:
+                gps_points.append((float(lat), float(lng)))
+
+        if len(timestamps) >= 2:
+            span = max(timestamps) - min(timestamps)
+            if span > timedelta(hours=24):
+                reason_codes.append("EXIF_TIMESTAMP_DIVERGENCE")
+                flags.append(f"Intra-claim EXIF timestamps diverge by {span.total_seconds() / 3600:.1f}h")
+
+        if len(gps_points) >= 2:
+            lats = [p[0] for p in gps_points]
+            lngs = [p[1] for p in gps_points]
+            if (max(lats) - min(lats)) > 0.5 or (max(lngs) - min(lngs)) > 0.5:
+                reason_codes.append("EXIF_GPS_DIVERGENCE")
+                flags.append("Intra-claim GPS coordinates diverge significantly across photos")
+
+        return {
+            "consistent": len(flags) == 0,
+            "fraud_reason_codes": reason_codes,
+            "fraud_flags": flags,
+        }
+
 photo_validator = PhotoValidator()

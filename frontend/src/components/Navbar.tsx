@@ -1,5 +1,6 @@
-import React from 'react';
-import { Shield, Plus, BarChart2, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Shield, Plus, BarChart2, User, LogIn, LogOut } from 'lucide-react';
+import { fetchHealth, loginSurveyor, logoutSurveyor } from '../services/api';
 
 interface NavbarProps {
   currentTab: 'surveyor' | 'submit' | 'analytics';
@@ -12,6 +13,87 @@ export const Navbar: React.FC<NavbarProps> = ({
   setCurrentTab,
   pendingCount = 0,
 }) => {
+  const [healthState, setHealthState] = useState<'connected' | 'degraded' | 'disconnected'>('connected');
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [authUser, setAuthUser] = useState<{ username: string; role: string } | null>(() => {
+    try {
+      const raw = localStorage.getItem('autoclaim_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [showAuthMenu, setShowAuthMenu] = useState(false);
+
+  const handleDemoLogin = async () => {
+    try {
+      const res = await loginSurveyor('surveyor1', 'surveyor123');
+      setAuthUser({ username: res.username, role: res.role });
+      setShowAuthMenu(false);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLogout = () => {
+    logoutSurveyor();
+    setAuthUser(null);
+    setShowAuthMenu(false);
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    const poll = async () => {
+      try {
+        const res = await fetchHealth();
+        if (!mounted) return;
+        setLatencyMs(res.latencyMs);
+        if (!res.ok) {
+          setHealthState('degraded');
+        } else if (res.data?.status === 'healthy') {
+          setHealthState('connected');
+        } else {
+          setHealthState('degraded');
+        }
+      } catch {
+        if (!mounted) return;
+        setHealthState('disconnected');
+        setLatencyMs(null);
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, 15000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const badgeConfig =
+    healthState === 'connected'
+      ? {
+          label: 'BACKEND CONNECTED',
+          wrapper: 'bg-emerald-950/40 border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.2)] hover:border-emerald-400',
+          dot: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
+          ping: 'bg-emerald-400',
+          text: 'text-emerald-300 group-hover:text-emerald-200',
+        }
+      : healthState === 'degraded'
+      ? {
+          label: 'BACKEND DEGRADED',
+          wrapper: 'bg-amber-950/40 border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.2)] hover:border-amber-400',
+          dot: 'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
+          ping: 'bg-amber-400',
+          text: 'text-amber-300 group-hover:text-amber-200',
+        }
+      : {
+          label: 'BACKEND OFFLINE',
+          wrapper: 'bg-rose-950/40 border-rose-500/40 shadow-[0_0_15px_rgba(244,63,94,0.2)] hover:border-rose-400',
+          dot: 'bg-rose-400 shadow-[0_0_8px_#fb7185]',
+          ping: 'bg-rose-400',
+          text: 'text-rose-300 group-hover:text-rose-200',
+        };
+
   return (
     <header
       id="appHeader"
@@ -96,39 +178,68 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Telemetry Dual-Ring Pulse Beacon */}
           <div
             id="telemetryBeacon"
-            className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-emerald-950/40 border border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.2)] hover:border-emerald-400 hover:shadow-[0_0_22px_rgba(16,185,129,0.4)] transition-all cursor-pointer group"
-            title="Low latency telemetry socket: Active (14ms)"
+            className={`hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-full border transition-all cursor-pointer group ${badgeConfig.wrapper}`}
+            title={
+              latencyMs !== null
+                ? `Live /health telemetry: ${healthState} (${latencyMs}ms)`
+                : `Live /health telemetry: ${healthState}`
+            }
           >
             <div className="relative flex h-2.5 w-2.5 items-center justify-center">
-              <span className="beacon-ripple absolute inline-flex h-full w-full rounded-full bg-emerald-400/60"></span>
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+              <span className={`beacon-ripple absolute inline-flex h-full w-full rounded-full opacity-60 ${badgeConfig.ping}`}></span>
+              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-80 ${badgeConfig.ping}`}></span>
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${badgeConfig.dot}`}></span>
             </div>
-            <span className="font-mono text-[11px] font-bold text-emerald-300 tracking-wider uppercase group-hover:text-emerald-200">
-              BACKEND CONNECTED
+            <span className={`font-mono text-[11px] font-bold tracking-wider uppercase ${badgeConfig.text}`}>
+              {badgeConfig.label}
             </span>
           </div>
 
           <div className="h-5 w-[1px] bg-white/[0.1] hidden sm:block"></div>
 
           {/* User Profile Pill */}
-          <div
-            id="userProfilePill"
-            className="flex items-center gap-2.5 pl-1 group cursor-pointer"
-          >
-            <div className="text-right hidden xl:block">
-              <div className="text-xs font-semibold text-white group-hover:text-blue-300 transition-colors">
-                Chief Surveyor #409
+          <div className="relative">
+            <div
+              id="userProfilePill"
+              onClick={() => setShowAuthMenu((v) => !v)}
+              className="flex items-center gap-2.5 pl-1 group cursor-pointer"
+            >
+              <div className="text-right hidden xl:block">
+                <div className="text-xs font-semibold text-white group-hover:text-blue-300 transition-colors">
+                  {authUser ? authUser.username : 'Guest Surveyor'}
+                </div>
+                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  {authUser ? `${authUser.role} • JWT Active` : 'Click to Sign In'}
+                </div>
               </div>
-              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                Forensic Tier 1
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 p-[1px] shadow-[0_0_12px_rgba(37,99,235,0.3)] group-hover:shadow-[0_0_18px_rgba(37,99,235,0.6)] group-hover:scale-105 transition-all">
+                <div className="w-full h-full rounded-full bg-[#131929] flex items-center justify-center text-blue-400 group-hover:text-cyan-300 transition-colors">
+                  <User className="w-4 h-4" />
+                </div>
               </div>
             </div>
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 p-[1px] shadow-[0_0_12px_rgba(37,99,235,0.3)] group-hover:shadow-[0_0_18px_rgba(37,99,235,0.6)] group-hover:scale-105 transition-all">
-              <div className="w-full h-full rounded-full bg-[#131929] flex items-center justify-center text-blue-400 group-hover:text-cyan-300 transition-colors">
-                <User className="w-4 h-4" />
+
+            {showAuthMenu && (
+              <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#0F1524] border border-white/10 shadow-2xl p-3 z-50">
+                {authUser ? (
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out ({authUser.username})</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleDemoLogin}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Demo Login (surveyor1)</span>
+                  </button>
+                )}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

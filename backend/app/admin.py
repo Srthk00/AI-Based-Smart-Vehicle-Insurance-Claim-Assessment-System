@@ -11,11 +11,38 @@ backend/app/api/auth.py) — for local dev and viva demos on localhost this
 is fine, but for a real deployment, gate this behind login first.
 """
 from sqladmin import ModelView
+from sqladmin.authentication import AuthenticationBackend
+from starlette.requests import Request
+from backend.app.db.database import SessionLocal
 from backend.app.db.models import (
     VehicleTier, PartCatalog, RateMatrix, Policy,
     Claim, ClaimPhoto, ClaimLineItem, ClaimOverride,
     PhotoHashStore, User
 )
+
+
+class AdminAuth(AuthenticationBackend):
+    async def login(self, request: Request) -> bool:
+        form = await request.form()
+        username = form.get("username")
+        password = form.get("password")
+        db = SessionLocal()
+        try:
+            from backend.app.api.auth import verify_password
+            user = db.query(User).filter(User.username == username).first()
+            if user and verify_password(str(password or ""), user.hashed_password) and user.role in ("admin", "surveyor"):
+                request.session.update({"admin_user": user.username})
+                return True
+            return False
+        finally:
+            db.close()
+
+    async def logout(self, request: Request) -> bool:
+        request.session.clear()
+        return True
+
+    async def authenticate(self, request: Request) -> bool:
+        return bool(request.session.get("admin_user"))
 
 
 class VehicleTierAdmin(ModelView, model=VehicleTier):

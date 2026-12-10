@@ -254,3 +254,21 @@ The auth API is fully functional. The frontend does not yet gate views behind lo
 5. **Cross-photo deduplication uses `(part, damage_type)` key** — two distinct scratches on the same bumper from different angles are merged into one line item. A future version could use spatial/viewpoint-aware geometric matching.
 6. **ONNX model weights (~96 MB total) committed directly to the repo** — no Git LFS or model registry for simplicity of a single-clone setup.
 
+
+---
+
+## 🧪 Verification, Migrations & Benchmarking
+
+```bash
+# Run the full test suite (uses pytest.ini)
+python -m pytest -v
+
+# Run the end-to-end 4-scenario mentor demonstration
+python demo_runner.py
+
+# Benchmark ONNX CPU inference latency
+python training/evaluate_models.py
+
+# Apply Alembic database migrations
+python -m alembic upgrade head
+```

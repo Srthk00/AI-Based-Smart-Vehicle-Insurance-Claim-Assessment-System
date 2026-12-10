@@ -59,7 +59,7 @@ export const App: React.FC = () => {
               Triage Engine v4.2
             </span>
             <span>•</span>
-            <span>Model Precision 99.4%</span>
+            <span>Dual YOLOv8s-Seg (ONNX)</span>
             <span>•</span>
             <span className="text-slate-500">Graphic Era Hill University Major Project</span>
           </div>

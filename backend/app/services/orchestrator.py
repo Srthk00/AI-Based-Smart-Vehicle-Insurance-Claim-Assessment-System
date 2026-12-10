@@ -1,3 +1,4 @@
+import time
 from decimal import Decimal
 from typing import Optional, List, Dict, Any
 import numpy as np
@@ -185,6 +186,7 @@ def run_claim_assessment_pipeline(
             db.add(db_li)
 
         # 8. Build JSONB Assessment Contract matching specification
+        pipeline_latency_ms = round((time.perf_counter() - pipeline_start) * 1000, 1) if "pipeline_start" in locals() else None
         ai_assessment_jsonb = {
             "line_items": [
                 {
@@ -192,7 +194,10 @@ def run_claim_assessment_pipeline(
                     "damage_type": li["damage_type"],
                     "severity_band": li["severity_band"],
                     "decision": li["decision"],
-                    "line_total": str(li["line_total"])
+                    "line_total": str(li["line_total"]),
+                    "part_confidence": li.get("part_confidence"),
+                    "damage_confidence": li.get("damage_confidence"),
+                    "is_borderline": li.get("is_borderline", False),
                 }
                 for li in cost_res["line_items"]
             ],
@@ -200,7 +205,9 @@ def run_claim_assessment_pipeline(
             "deductible": str(cost_res["deductible"]),
             "payable_amount": str(cost_res["payable_amount"]),
             "decision": decision_res.decision.value,
-            "decision_reasons": decision_res.reasons
+            "decision_reasons": decision_res.reasons,
+            "model_metadata": cv_inference_engine.get_model_metadata(),
+            "pipeline_latency_ms": pipeline_latency_ms,
         }
 
         # 9. Update Claim fields

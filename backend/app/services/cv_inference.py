@@ -1,9 +1,21 @@
 import os
+import hashlib
+import logging
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 import cv2
 import onnxruntime as ort
+
+logger = logging.getLogger(__name__)
+
+# Calibrated thresholds: parts use higher confidence to avoid spurious panels;
+# damage uses lower confidence & tighter NMS so subtle scratches/dents are preserved.
+PARTS_CONF_THRESHOLD = 0.30
+PARTS_IOU_THRESHOLD = 0.50
+DAMAGE_CONF_THRESHOLD = 0.18
+DAMAGE_IOU_THRESHOLD = 0.40
+BORDERLINE_CONF_THRESHOLD = 0.35
 
 PART_CLASSES = [
     "bumper_front",
@@ -32,21 +44,62 @@ DAMAGE_MODEL_PATH = MODEL_DIR / "yolov8s_damage.onnx"
 
 class CVInferenceEngine:
     def __init__(self):
-        if not PART_MODEL_PATH.exists():
-            raise FileNotFoundError(
-                f"Trained parts model not found at {PART_MODEL_PATH}. "
-                "Run 'python training/train_parts.py' or 'python training/export_models.py' to generate weights."
-            )
-        if not DAMAGE_MODEL_PATH.exists():
-            raise FileNotFoundError(
-                f"Trained damage model not found at {DAMAGE_MODEL_PATH}. "
-                "Run 'python training/train_damage.py' or 'python training/export_models.py' to generate weights."
-            )
-
-        self.part_session = ort.InferenceSession(str(PART_MODEL_PATH), providers=["CPUExecutionProvider"])
-        self.damage_session = ort.InferenceSession(str(DAMAGE_MODEL_PATH), providers=["CPUExecutionProvider"])
         self.part_classes = PART_CLASSES
         self.damage_classes = DAMAGE_CLASSES
+        self.part_session: Optional[ort.InferenceSession] = None
+        self.damage_session: Optional[ort.InferenceSession] = None
+        self.model_error: Optional[str] = None
+        self.model_metadata: Dict[str, Any] = {
+            "parts_model": PART_MODEL_PATH.name,
+            "damage_model": DAMAGE_MODEL_PATH.name,
+            "parts_sha256": None,
+            "damage_sha256": None,
+            "thresholds": {
+                "parts_conf": PARTS_CONF_THRESHOLD,
+                "parts_iou": PARTS_IOU_THRESHOLD,
+                "damage_conf": DAMAGE_CONF_THRESHOLD,
+                "damage_iou": DAMAGE_IOU_THRESHOLD,
+                "borderline_conf": BORDERLINE_CONF_THRESHOLD,
+            },
+        }
+
+        missing = [str(p) for p in (PART_MODEL_PATH, DAMAGE_MODEL_PATH) if not p.exists()]
+        if missing:
+            self.model_error = (
+                f"Missing ONNX model artifact(s): {', '.join(missing)}. "
+                "Run 'python training/export_models.py' to generate weights."
+            )
+            logger.error("[CVInferenceEngine] %s", self.model_error)
+            return
+
+        try:
+            self.part_session = ort.InferenceSession(str(PART_MODEL_PATH), providers=["CPUExecutionProvider"])
+            self.damage_session = ort.InferenceSession(str(DAMAGE_MODEL_PATH), providers=["CPUExecutionProvider"])
+            self.model_metadata["parts_sha256"] = self._file_sha256(PART_MODEL_PATH)
+            self.model_metadata["damage_sha256"] = self._file_sha256(DAMAGE_MODEL_PATH)
+            logger.info(
+                "[CVInferenceEngine] Loaded ONNX models: parts=%s (%s), damage=%s (%s)",
+                PART_MODEL_PATH.name,
+                self.model_metadata["parts_sha256"][:12],
+                DAMAGE_MODEL_PATH.name,
+                self.model_metadata["damage_sha256"][:12],
+            )
+        except Exception as exc:
+            self.part_session = None
+            self.damage_session = None
+            self.model_error = f"Failed to initialize ONNX Runtime session: {exc}"
+            logger.exception("[CVInferenceEngine] %s", self.model_error)
+
+    @staticmethod
+    def _file_sha256(path: Path) -> str:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
+    def get_model_metadata(self) -> Dict[str, Any]:
+        return dict(self.model_metadata)
 
     @staticmethod
     def letterbox(
@@ -192,6 +245,9 @@ class CVInferenceEngine:
         if simulated_parts is not None:
             return simulated_parts
 
+        if self.part_session is None:
+            raise RuntimeError(self.model_error or "Parts ONNX model is not initialized.")
+
         tensor, ratio, (dw, dh) = self.preprocess(img_bgr)
         out0, out1 = self.part_session.run(None, {"images": tensor})
 
@@ -201,8 +257,8 @@ class CVInferenceEngine:
             orig_shape=img_bgr.shape[:2],
             pad_info=(ratio, (dw, dh)),
             class_names=self.part_classes,
-            conf_threshold=0.25,
-            iou_threshold=0.45
+            conf_threshold=PARTS_CONF_THRESHOLD,
+            iou_threshold=PARTS_IOU_THRESHOLD,
         )
 
         parts = []
@@ -212,6 +268,7 @@ class CVInferenceEngine:
             parts.append({
                 "part_name": p_name,
                 "confidence": det["confidence"],
+                "is_borderline": det["confidence"] < BORDERLINE_CONF_THRESHOLD,
                 "bbox": det["bbox"],
                 "mask": det["mask"],
                 "is_structural": is_structural
@@ -232,6 +289,9 @@ class CVInferenceEngine:
         if simulated_damage is not None:
             return simulated_damage
 
+        if self.damage_session is None:
+            raise RuntimeError(self.model_error or "Damage ONNX model is not initialized.")
+
         tensor, ratio, (dw, dh) = self.preprocess(img_bgr)
         out0, out1 = self.damage_session.run(None, {"images": tensor})
 
@@ -241,8 +301,8 @@ class CVInferenceEngine:
             orig_shape=img_bgr.shape[:2],
             pad_info=(ratio, (dw, dh)),
             class_names=self.damage_classes,
-            conf_threshold=0.25,
-            iou_threshold=0.45
+            conf_threshold=DAMAGE_CONF_THRESHOLD,
+            iou_threshold=DAMAGE_IOU_THRESHOLD,
         )
 
         damages = []
@@ -250,6 +310,7 @@ class CVInferenceEngine:
             damages.append({
                 "damage_type": det["class_name"],
                 "confidence": det["confidence"],
+                "is_borderline": det["confidence"] < BORDERLINE_CONF_THRESHOLD,
                 "bbox": det["bbox"],
                 "mask": det["mask"]
             })
