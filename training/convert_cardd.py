@@ -72,7 +72,7 @@ def _mask_to_yolo_polygons(mask_uint8: np.ndarray, bbox: list[float], img_w: int
 # ==============================================================================
 # MODE 1: Official FiftyOne SDK Ingestion
 # ==============================================================================
-def try_ingest_via_fiftyone(max_train_samples: int | None = None, max_val_samples: int | None = None) -> bool:
+def try_ingest_via_fiftyone(max_train_samples: int = 150, max_val_samples: int = 40) -> bool:
     try:
         import fiftyone as fo
         from fiftyone.utils.huggingface import load_from_hub
@@ -218,7 +218,7 @@ def extract_yolo_polygons_from_json(sample: dict) -> list[str]:
 
     return lines
 
-def convert_cardd_via_direct_hub(max_train_samples: int | None = None, max_val_samples: int | None = None):
+def convert_cardd_via_direct_hub(max_train_samples: int = 150, max_val_samples: int = 40):
     samples_path = ensure_cardd_samples()
     print(f"[Converter:Direct] Parsing CarDD annotations from {samples_path}...")
     with open(samples_path, "r", encoding="utf-8") as f:
@@ -285,7 +285,7 @@ def convert_cardd_via_direct_hub(max_train_samples: int | None = None, max_val_s
 # ==============================================================================
 # Main Dispatcher
 # ==============================================================================
-def convert_cardd_dataset(max_train_samples: int | None = None, max_val_samples: int | None = None):
+def convert_cardd_dataset(max_train_samples: int = 150, max_val_samples: int = 40):
     # Try FiftyOne first if present; fallback to direct hub reader if absent
     success = try_ingest_via_fiftyone(max_train_samples, max_val_samples)
     if not success:
