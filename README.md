@@ -99,7 +99,7 @@ A fully upgraded **cyber-dark React portal** for end-to-end claim inspection and
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS 3, Lucide Icons |
 | **Admin Panel** | SQLAdmin (mounted at `/admin`) |
 | **Storage** | Local filesystem (dev) / AWS S3-compatible (production) |
-| **Testing** | Pytest — 45 automated unit & integration tests |
+| **Testing** | Pytest — 48 automated unit & integration tests |
 
 ---
 
@@ -165,7 +165,17 @@ A fully upgraded **cyber-dark React portal** for end-to-end claim inspection and
 - Python 3.10+
 - Node.js 18+ and npm
 
-### 1. Backend
+### 0. Docker (Recommended)
+
+```bash
+docker compose up --build -d
+```
+
+- **Surveyor Portal**: `http://localhost:5173`
+- **Swagger API docs**: `http://localhost:8000/docs`
+- **Admin panel**: `http://localhost:8000/admin`
+
+### 1. Backend (Local)
 
 ```bash
 git clone https://github.com/Aryan00Saini/AI-Based-Smart-Vehicle-Insurance-Claim-Assessment-System.git
@@ -215,23 +225,28 @@ python demo_runner.py
 | `GET` | `/api/v1/claims/` | List all claims (with optional status filter) |
 | `GET` | `/api/v1/claims/{id}` | Full claim detail |
 | `POST` | `/api/v1/claims/{id}/override` | Surveyor price/decision override |
-| `POST` | `/api/v1/claims/{id}/decision` | Finalize claim (APPROVED / REJECTED) |
-| `GET` | `/api/v1/rates/part-pricing` | OEM / aftermarket / recycled pricing |
-| `GET` | `/api/v1/rates/tiers` | Vehicle tiers |
-| `GET` | `/api/v1/rates/parts` | Parts catalog |
-| `POST` | `/api/v1/auth/login` | JWT login |
-| `POST` | `/api/v1/auth/register` | Register user |
+| `POST` | `/api/v1/claims/{id}/reject` | Reject claim (`ADMIN`, `MIDDLE_MAN`) |
+| `POST` | `/api/v1/claims/{id}/authorize` | Sign & authorize claim (`ADMIN`) |
+| `POST` | `/api/v1/claims/{id}/assign` | Assign middle man / surveyer (`ADMIN`, `MIDDLE_MAN`) |
+| `POST` | `/api/v1/claims/{id}/survey` | Submit survey report (`SURVEYER`, `ADMIN`) |
+| `GET` | `/api/v1/users` | List users (`ADMIN`) |
+| `POST` | `/api/v1/auth/login` | JWT login (email & password) |
+| `POST` | `/api/v1/auth/register` | Register `CUSTOMER` account |
+| `POST` | `/api/v1/auth/logout` | Invalidate JWT token |
+| `GET` | `/api/v1/auth/me` | Current authenticated user |
 
 ---
 
 ## 👥 Demo Credentials
 
-The auth API is fully functional. The frontend does not yet gate views behind login — both tabs are open/unauthenticated. Credentials below are for exercising the auth API via `/docs`.
+The React portal is gated behind real JWT authentication and 4-role RBAC (`ADMIN`, `CUSTOMER`, `MIDDLE_MAN`, `SURVEYER`):
 
-| Role | Username | Password |
+| Role | Email | Password |
 | :--- | :--- | :--- |
-| **Licensed Surveyor** | `surveyor1` | `surveyor123` |
-| **Policyholder** | `user1` | `user123` |
+| **Admin** | `admin@autoclaim.ai` | `admin123` |
+| **Surveyer** | `surveyer@autoclaim.ai` | `surveyer123` |
+| **Middle Man** | `middleman@autoclaim.ai` | `middle123` |
+| **Customer** | `customer@autoclaim.ai` | `user123` |
 
 ---
 
