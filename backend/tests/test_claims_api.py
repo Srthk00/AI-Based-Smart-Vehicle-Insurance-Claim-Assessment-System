@@ -42,11 +42,11 @@ def test_health_check():
     assert resp.json()["status"] == "healthy"
 
 def test_auth_login():
-    resp = client.post("/api/v1/auth/login", json={"username": "surveyor1", "password": "surveyor123"})
+    resp = client.post("/api/v1/auth/login", json={"email": "admin@autoclaim.ai", "password": "admin123"})
     assert resp.status_code == 200
     data = resp.json()
     assert "access_token" in data
-    assert data["role"] == "surveyor"
+    assert data["role"] == "ADMIN"
 
 def test_submit_claim_and_assessment_pipeline():
     b64_img = make_test_photo_base64(seed=101)
@@ -95,8 +95,9 @@ def test_submit_claim_and_assessment_pipeline():
     claim_id = resp.json()["claim_id"]
     assert claim_id is not None
 
-    # 2. Retrieve claim detail
-    detail_resp = client.get(f"/api/v1/claims/{claim_id}")
+    # 2. Retrieve claim detail (authenticated as admin)
+    admin_token = client.post("/api/v1/auth/login", json={"email": "admin@autoclaim.ai", "password": "admin123"}).json()["access_token"]
+    detail_resp = client.get(f"/api/v1/claims/{claim_id}", headers={"Authorization": f"Bearer {admin_token}"})
     assert detail_resp.status_code == 200
     claim_data = detail_resp.json()
 
@@ -157,8 +158,8 @@ def test_surveyor_override_and_decision_lifecycle():
     resp = client.post("/api/v1/claims/submit", json=payload)
     claim_id = resp.json()["claim_id"]
 
-    # Surveyor login for JWT
-    login_resp = client.post("/api/v1/auth/login", json={"username": "surveyor1", "password": "surveyor123"})
+    # Admin login for JWT
+    login_resp = client.post("/api/v1/auth/login", json={"email": "admin@autoclaim.ai", "password": "admin123"})
     assert login_resp.status_code == 200
     auth_headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
 
@@ -173,7 +174,7 @@ def test_surveyor_override_and_decision_lifecycle():
     assert over_resp.status_code == 200
 
     # Verify override recorded in DB
-    detail_resp = client.get(f"/api/v1/claims/{claim_id}")
+    detail_resp = client.get(f"/api/v1/claims/{claim_id}", headers=auth_headers)
     claim_data = detail_resp.json()
     assert claim_data["status"] == "SURVEYOR_REVIEWED"
     assert float(claim_data["subtotal"]) == 2200.00
@@ -187,7 +188,7 @@ def test_surveyor_override_and_decision_lifecycle():
         "remarks": "Claim verified and formally approved for settlement."
     }, headers=auth_headers)
     assert dec_resp.status_code == 200
-    assert dec_resp.json()["final_status"] == "APPROVED"
+    assert dec_resp.json()["final_status"] == "AUTHORIZED"
 
-    final_resp = client.get(f"/api/v1/claims/{claim_id}")
-    assert final_resp.json()["status"] == "APPROVED"
+    final_resp = client.get(f"/api/v1/claims/{claim_id}", headers=auth_headers)
+    assert final_resp.json()["status"] == "AUTHORIZED"

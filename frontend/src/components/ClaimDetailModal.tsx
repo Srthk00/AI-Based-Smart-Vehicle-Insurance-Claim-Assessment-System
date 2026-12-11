@@ -20,7 +20,7 @@ import { CostBreakdownTable } from './CostBreakdownTable';
 import { DecisionAuditCard } from './DecisionAuditCard';
 import { FraudInspectionCard } from './FraudInspectionCard';
 import { ConfirmModal, ConfirmModalProps } from './ConfirmModal';
-import { recordOverride, finalizeDecision } from '../services/api';
+import { recordOverride, rejectClaim, authorizeClaim, getStoredUser } from '../services/api';
 
 interface ClaimDetailModalProps {
   claim: Claim;
@@ -91,23 +91,27 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({ claim, onClo
     }
   };
 
-  const openFinalDecisionPrompt = (action: 'APPROVED' | 'REJECTED') => {
+  const openFinalDecisionPrompt = (action: 'AUTHORIZED' | 'REJECTED') => {
     setModalConfig({
       isOpen: true,
-      title: action === 'APPROVED' ? 'Sign & Authorize Claim Payout' : 'Reject Claim Escalation',
-      message: `Enter surveyor notes and rationale for finalizing this claim as ${action}:`,
+      title: action === 'AUTHORIZED' ? 'Sign & Authorize Claim Payout' : 'Reject Claim Escalation',
+      message: `Enter notes and rationale for finalizing this claim as ${action}:`,
       type: 'prompt',
-      confirmLabel: action === 'APPROVED' ? 'Confirm Approval' : 'Confirm Rejection',
+      confirmLabel: action === 'AUTHORIZED' ? 'Confirm Authorization' : 'Confirm Rejection',
       cancelLabel: 'Cancel',
-      confirmVariant: action === 'APPROVED' ? 'emerald' : 'red',
-      promptPlaceholder: action === 'APPROVED' ? 'e.g. Damage inspected and estimate verified.' : 'e.g. Inconsistent damage pattern.',
-      initialPromptValue: action === 'APPROVED' ? 'Claim inspected and repair cost approved.' : '',
+      confirmVariant: action === 'AUTHORIZED' ? 'emerald' : 'red',
+      promptPlaceholder: action === 'AUTHORIZED' ? 'e.g. Damage inspected and estimate verified.' : 'e.g. Inconsistent damage pattern.',
+      initialPromptValue: action === 'AUTHORIZED' ? 'Claim inspected and repair cost authorized.' : '',
       onClose: () => setModalConfig(null),
       onConfirm: async (remarks) => {
         setModalConfig(null);
         setIsSubmitting(true);
         try {
-          await finalizeDecision(claim.claim_id, surveyorId, action, remarks || 'Final decision recorded.');
+          if (action === 'REJECTED') {
+            await rejectClaim(claim.claim_id, remarks || 'Claim rejected by reviewer.');
+          } else {
+            await authorizeClaim(claim.claim_id, remarks || 'Signed and authorized.');
+          }
           setStatusMessage(`Claim successfully finalized to ${action}.`);
           onRefresh();
           setTimeout(onClose, 1200);
@@ -129,8 +133,10 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({ claim, onClo
   };
 
   const isFraud = (claim.fraud_score || 0) > 0;
-  const isApproved = claim.status === 'APPROVED' || claim.decision === 'AUTO_APPROVED';
+  const isApproved = claim.status === 'APPROVED' || claim.status === 'AUTHORIZED' || claim.decision === 'AUTO_APPROVED';
   const isRejected = claim.status === 'REJECTED';
+  const isFinalized = ['APPROVED', 'AUTHORIZED', 'REJECTED'].includes(claim.status);
+  const currentUserRole = getStoredUser()?.role;
 
   const tabs: { id: ModalTab; label: string; icon: React.ReactNode; badge?: string | number }[] = [
     { id: 'photos', label: 'Photos & Masks', icon: <Camera className="w-3.5 h-3.5" />, badge: claim.photos?.length },
@@ -391,24 +397,28 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({ claim, onClo
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {claim.status !== 'APPROVED' && claim.status !== 'REJECTED' ? (
+            {!isFinalized ? (
               <>
-                <button
-                  onClick={() => openFinalDecisionPrompt('REJECTED')}
-                  disabled={isSubmitting}
-                  className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-semibold transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                >
-                  <XCircle className="w-3.5 h-3.5 inline mr-1" />
-                  Reject Claim
-                </button>
-                <button
-                  onClick={() => openFinalDecisionPrompt('APPROVED')}
-                  disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all shadow-[0_0_14px_rgba(16,185,129,0.35)] hover:shadow-[0_0_22px_rgba(16,185,129,0.6)] active:scale-95 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  <CheckCircle className="w-3.5 h-3.5" />
-                  <span>Sign &amp; Authorize Payout</span>
-                </button>
+                {(currentUserRole === 'ADMIN' || currentUserRole === 'MIDDLE_MAN') && (
+                  <button
+                    onClick={() => openFinalDecisionPrompt('REJECTED')}
+                    disabled={isSubmitting}
+                    className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-semibold transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-3.5 h-3.5 inline mr-1" />
+                    Reject Claim
+                  </button>
+                )}
+                {currentUserRole === 'ADMIN' && (
+                  <button
+                    onClick={() => openFinalDecisionPrompt('AUTHORIZED')}
+                    disabled={isSubmitting}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all shadow-[0_0_14px_rgba(16,185,129,0.35)] hover:shadow-[0_0_22px_rgba(16,185,129,0.6)] active:scale-95 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    <span>Sign &amp; Authorize Payout</span>
+                  </button>
+                )}
               </>
             ) : (
               <span className="text-xs text-slate-400 font-sans">

@@ -150,29 +150,43 @@ def seed_database(db: Session = None):
             if not existing:
                 db.add(Policy(**pol))
 
-        # 5. Seed Users
+        # 5. Seed Users (4 RBAC roles: ADMIN, CUSTOMER, MIDDLE_MAN, SURVEYER)
         demo_users = [
             {
-                "username": "surveyor1",
-                "hashed_password": get_password_hash("surveyor123"),
-                "role": "surveyor",
-                "full_name": "Senior Surveyor Rajesh Verma"
-            },
-            {
-                "username": "policyholder1",
-                "hashed_password": get_password_hash("user123"),
-                "role": "policyholder",
-                "full_name": "Aarav Sharma"
-            },
-            {
                 "username": "admin1",
+                "email": "admin@autoclaim.ai",
                 "hashed_password": get_password_hash("admin123"),
-                "role": "admin",
-                "full_name": "Claims Admin Officer"
-            }
+                "role": "ADMIN",
+                "full_name": "Claims Admin Officer",
+                "is_active": True,
+            },
+            {
+                "username": "surveyer1",
+                "email": "surveyer@autoclaim.ai",
+                "hashed_password": get_password_hash("surveyer123"),
+                "role": "SURVEYER",
+                "full_name": "Senior Surveyer Rajesh Verma",
+                "is_active": True,
+            },
+            {
+                "username": "middleman1",
+                "email": "middleman@autoclaim.ai",
+                "hashed_password": get_password_hash("middle123"),
+                "role": "MIDDLE_MAN",
+                "full_name": "Claims Processor Priya Nair",
+                "is_active": True,
+            },
+            {
+                "username": "customer1",
+                "email": "customer@autoclaim.ai",
+                "hashed_password": get_password_hash("user123"),
+                "role": "CUSTOMER",
+                "full_name": "Aarav Sharma",
+                "is_active": True,
+            },
         ]
         for usr in demo_users:
-            existing = db.query(User).filter_by(username=usr["username"]).first()
+            existing = db.query(User).filter_by(email=usr["email"]).first()
             if not existing:
                 db.add(User(**usr))
 

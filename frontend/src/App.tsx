@@ -4,20 +4,68 @@ import { Navbar } from './components/Navbar';
 import { SurveyorDashboard } from './pages/SurveyorDashboard';
 import { SubmitClaimPage } from './pages/SubmitClaimPage';
 import { AnalyticsModal } from './components/AnalyticsModal';
-import { fetchClaims } from './services/api';
-import { Claim } from './types';
+import { AdminUsersModal } from './components/AdminUsersModal';
+import { LoginPage } from './pages/LoginPage';
+import { fetchClaims, fetchMe, getStoredUser, logoutUser } from './services/api';
+import { AuthUser, Claim } from './types';
 
 export const App: React.FC = () => {
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => getStoredUser());
+  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const [currentTab, setCurrentTab] = useState<'surveyor' | 'submit' | 'analytics'>('surveyor');
+  const [showUsersModal, setShowUsersModal] = useState(false);
   const [claims, setClaims] = useState<Claim[]>([]);
 
   useEffect(() => {
+    const handleUnauthorized = () => {
+      setAuthUser(null);
+      setClaims([]);
+      setSessionMessage('Your session expired or is invalid. Please sign in again.');
+    };
+    window.addEventListener('autoclaim:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('autoclaim:unauthorized', handleUnauthorized);
+  }, []);
+
+  useEffect(() => {
+    if (!localStorage.getItem('autoclaim_token')) {
+      setAuthUser(null);
+      return;
+    }
+    fetchMe()
+      .then((user) => setAuthUser(user))
+      .catch(() => setAuthUser(null));
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
     fetchClaims()
       .then((data) => setClaims(data))
       .catch(() => {});
-  }, [currentTab]);
+  }, [currentTab, authUser]);
 
-  const pendingCount = claims.filter((c) => c.status !== 'APPROVED' && c.status !== 'REJECTED').length;
+  const handleLogout = async () => {
+    await logoutUser();
+    setAuthUser(null);
+    setClaims([]);
+    setSessionMessage(null);
+  };
+
+  if (!authUser) {
+    return (
+      <LoginPage
+        sessionMessage={sessionMessage}
+        onAuthSuccess={(user) => {
+          setSessionMessage(null);
+          setAuthUser(user);
+          setCurrentTab('surveyor');
+        }}
+      />
+    );
+  }
+
+  const pendingCount = claims.filter(
+    (c) => !['APPROVED', 'AUTHORIZED', 'REJECTED'].includes(c.status)
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#0B0F19] bg-gradient-to-b from-[#0B0F19] via-[#0d1322] to-[#090D15] text-slate-200 antialiased selection:bg-blue-600/30 selection:text-white bg-grid-cyber relative flex flex-col justify-between">
@@ -26,6 +74,9 @@ export const App: React.FC = () => {
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
         pendingCount={pendingCount}
+        authUser={authUser}
+        onLogout={handleLogout}
+        onOpenUsers={() => setShowUsersModal(true)}
       />
 
       {/* Main Content Dashboard */}
@@ -43,6 +94,14 @@ export const App: React.FC = () => {
         onClose={() => setCurrentTab('surveyor')}
         claims={claims}
       />
+
+      {/* Admin Users Modal */}
+      {authUser.role === 'ADMIN' && (
+        <AdminUsersModal
+          isOpen={showUsersModal}
+          onClose={() => setShowUsersModal(false)}
+        />
+      )}
 
       {/* Footer */}
       <footer className="w-full bg-[#070A12] border-t border-white/[0.08] py-5 mt-auto">

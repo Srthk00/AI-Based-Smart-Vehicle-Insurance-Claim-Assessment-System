@@ -40,16 +40,47 @@ export interface OverrideRecord {
   created_at?: string;
 }
 
+export type UserRole = 'ADMIN' | 'CUSTOMER' | 'MIDDLE_MAN' | 'SURVEYER';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+}
+
+export interface AuditLogRecord {
+  audit_id: string;
+  user_id?: string;
+  user_role: string;
+  action: string;
+  previous_status?: string;
+  new_status: string;
+  details?: any;
+  created_at?: string;
+}
+
 export interface Claim {
   claim_id: string;
+  claim_number?: string;
   policy_id: string;
+  customer_id?: string;
+  assigned_middle_man_id?: string;
+  assigned_surveyer_id?: string;
   incident_date_time?: string;
   incident_location_lat?: number;
   incident_location_lng?: number;
   incident_description?: string;
   vehicle_reg_no: string;
   vehicle_tier: string;
-  status: 'SUBMITTED' | 'PROCESSING' | 'ASSESSED' | 'SURVEYOR_REVIEWED' | 'APPROVED' | 'REJECTED' | string;
+  status: 'PENDING' | 'UNDER_REVIEW' | 'SURVEY_PENDING' | 'SURVEY_COMPLETED' | 'APPROVED' | 'REJECTED' | 'AUTHORIZED' | 'SUBMITTED' | 'PROCESSING' | 'ASSESSED' | 'SURVEYOR_REVIEWED' | string;
+  survey_report?: string;
+  rejection_reason?: string;
+  rejected_by?: string;
+  rejected_at?: string;
+  authorized_by?: string;
+  authorized_at?: string;
   ai_assessment_jsonb?: any;
   subtotal: number;
   deductible: number;

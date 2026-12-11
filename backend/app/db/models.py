@@ -80,7 +80,17 @@ class Claim(Base):
     vehicle_reg_no = Column(String(20), nullable=False)
     vehicle_tier = Column(String(20), nullable=False) # HATCHBACK, SEDAN, SUV
     
-    status = Column(String(30), nullable=False, default="SUBMITTED") # SUBMITTED, PROCESSING, ASSESSED, SURVEYOR_REVIEWED, APPROVED, REJECTED
+    status = Column(String(30), nullable=False, default="PENDING") # PENDING, UNDER_REVIEW, SURVEY_PENDING, SURVEY_COMPLETED, APPROVED, REJECTED, AUTHORIZED
+    claim_number = Column(String(40), unique=True, nullable=True, index=True)
+    customer_id = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    assigned_middle_man_id = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    assigned_surveyer_id = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    survey_report = Column(Text, nullable=True)
+    rejection_reason = Column(Text, nullable=True)
+    rejected_by = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    rejected_at = Column(DateTime(timezone=True), nullable=True)
+    authorized_by = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    authorized_at = Column(DateTime(timezone=True), nullable=True)
     ai_assessment_jsonb = Column(JSON, nullable=True)
     
     subtotal = Column(Numeric(10, 2), nullable=False, default=0.00)
@@ -98,6 +108,7 @@ class Claim(Base):
     photos = relationship("ClaimPhoto", back_populates="claim", cascade="all, delete-orphan")
     line_items = relationship("ClaimLineItem", back_populates="claim", cascade="all, delete-orphan")
     overrides = relationship("ClaimOverride", back_populates="claim", cascade="all, delete-orphan")
+    audit_logs = relationship("ClaimAuditLog", back_populates="claim", cascade="all, delete-orphan")
 
 
 class ClaimPhoto(Base):
@@ -167,7 +178,35 @@ class User(Base):
     __tablename__ = "users"
 
     user_id = Column(String(64), primary_key=True, default=generate_uuid)
-    username = Column(String(50), unique=True, nullable=False)
+    username = Column(String(50), unique=True, nullable=True)
+    email = Column(String(120), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
-    role = Column(String(20), nullable=False) # policyholder, surveyor, admin
+    role = Column(String(20), nullable=False, default="CUSTOMER") # ADMIN, CUSTOMER, MIDDLE_MAN, SURVEYER
     full_name = Column(String(100), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class TokenBlacklist(Base):
+    __tablename__ = "token_blacklist"
+
+    jti = Column(String(64), primary_key=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+
+class ClaimAuditLog(Base):
+    __tablename__ = "claim_audit_logs"
+
+    audit_id = Column(String(64), primary_key=True, default=generate_uuid)
+    claim_id = Column(String(64), ForeignKey("claims.claim_id"), nullable=False, index=True)
+    user_id = Column(String(64), ForeignKey("users.user_id"), nullable=True)
+    user_role = Column(String(20), nullable=False, default="SYSTEM")
+    action = Column(String(50), nullable=False)
+    previous_status = Column(String(30), nullable=True)
+    new_status = Column(String(30), nullable=False)
+    details = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+    claim = relationship("Claim", back_populates="audit_logs")

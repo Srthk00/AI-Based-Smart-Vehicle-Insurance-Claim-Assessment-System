@@ -1,44 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Plus, BarChart2, User, LogIn, LogOut } from 'lucide-react';
-import { fetchHealth, loginSurveyor, logoutSurveyor } from '../services/api';
+import { Shield, Plus, BarChart2, User, LogOut, Users } from 'lucide-react';
+import { fetchHealth } from '../services/api';
+import { AuthUser } from '../types';
 
 interface NavbarProps {
   currentTab: 'surveyor' | 'submit' | 'analytics';
   setCurrentTab: (tab: 'surveyor' | 'submit' | 'analytics') => void;
   pendingCount?: number;
+  authUser: AuthUser;
+  onLogout: () => void;
+  onOpenUsers?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   setCurrentTab,
   pendingCount = 0,
+  authUser,
+  onLogout,
+  onOpenUsers,
 }) => {
   const [healthState, setHealthState] = useState<'connected' | 'degraded' | 'disconnected'>('connected');
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
-  const [authUser, setAuthUser] = useState<{ username: string; role: string } | null>(() => {
-    try {
-      const raw = localStorage.getItem('autoclaim_user');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
   const [showAuthMenu, setShowAuthMenu] = useState(false);
 
-  const handleDemoLogin = async () => {
-    try {
-      const res = await loginSurveyor('surveyor1', 'surveyor123');
-      setAuthUser({ username: res.username, role: res.role });
-      setShowAuthMenu(false);
-    } catch {
-      // ignore
-    }
-  };
-
   const handleLogout = () => {
-    logoutSurveyor();
-    setAuthUser(null);
     setShowAuthMenu(false);
+    onLogout();
   };
 
   useEffect(() => {
@@ -206,10 +194,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <div className="text-right hidden xl:block">
                 <div className="text-xs font-semibold text-white group-hover:text-blue-300 transition-colors">
-                  {authUser ? authUser.username : 'Guest Surveyor'}
+                  {authUser.name}
                 </div>
                 <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                  {authUser ? `${authUser.role} • JWT Active` : 'Click to Sign In'}
+                  {authUser.role} • JWT Active
                 </div>
               </div>
               <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 p-[1px] shadow-[0_0_12px_rgba(37,99,235,0.3)] group-hover:shadow-[0_0_18px_rgba(37,99,235,0.6)] group-hover:scale-105 transition-all">
@@ -220,24 +208,30 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {showAuthMenu && (
-              <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#0F1524] border border-white/10 shadow-2xl p-3 z-50">
-                {authUser ? (
+              <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#0F1524] border border-white/10 shadow-2xl p-3 z-50 space-y-2">
+                <div className="px-2 py-1 border-b border-white/[0.06]">
+                  <div className="text-xs font-semibold text-white truncate">{authUser.name}</div>
+                  <div className="text-[10px] font-mono text-slate-400 truncate">{authUser.email}</div>
+                </div>
+                {authUser.role === 'ADMIN' && onOpenUsers && (
                   <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 text-xs font-semibold transition-colors cursor-pointer"
+                    onClick={() => {
+                      setShowAuthMenu(false);
+                      onOpenUsers();
+                    }}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out ({authUser.username})</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleDemoLogin}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Demo Login (surveyor1)</span>
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Manage Users (ADMIN)</span>
                   </button>
                 )}
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
               </div>
             )}
           </div>
