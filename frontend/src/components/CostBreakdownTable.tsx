@@ -36,6 +36,10 @@ export const CostBreakdownTable: React.FC<CostBreakdownTableProps> = ({
     lineIndex: -1,
   });
 
+  const visibleItems = lineItems
+    .map((item, originalIndex) => ({ item, originalIndex }))
+    .filter(({ item }) => !item.unattributed && item.part_name !== 'UNATTRIBUTED');
+
   const handleDecisionToggle = (index: number) => {
     if (!editable || !onLineItemChange) return;
     const item = lineItems[index];
@@ -115,14 +119,14 @@ export const CostBreakdownTable: React.FC<CostBreakdownTableProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.05] font-mono text-xs">
-            {lineItems.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <tr>
                 <td colSpan={8} className="py-6 text-center text-slate-500 font-mono">
                   No damaged parts localized in image.
                 </td>
               </tr>
             ) : (
-              lineItems.map((item, index) => (
+              visibleItems.map(({ item, originalIndex: index }) => (
                 <tr key={index} className="hover:bg-white/[0.03] transition-colors">
                   {/* Part Name */}
                   <td className="py-2.5 px-3 font-medium text-white flex items-center gap-1.5 font-sans">
